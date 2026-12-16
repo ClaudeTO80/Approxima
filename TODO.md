@@ -73,14 +73,26 @@ Legenda: **[alta]** risultati errati senza segnalazione · **[media]** comportam
 4. Packaging e pulizia (sezioni 4 e 5).
 5. Decisioni di API (sezione 3), da prendere con il team prima di implementarle.
 
+## 6. Approssimazione (0.12.0, Unreleased)
+
+- [x] **Minimi quadrati polinomiali.** `LeastSquaresPolynomial`: base di Chebyshev, QR di Householder.
+- [x] **Approssimazione ortogonale.** `OrthogonalPolynomialApproximation`: base discreta (Stieltjes), pesi campione. Uguale ai minimi quadrati a 2e-15.
+- [x] **Minimax polinomiale discreto.** `MinimaxPolynomial`: algoritmo di Remez. Riproduce il valore chiuso 1/8 per x⁴ di grado 3.
+- [x] **Approssimazione razionale.** `RationalApproximation`: linearizzazione e reweighting di Lawson. Su exp(2x), (3,3) dà 2.0e-5.
+- [ ] **[media] Razionale: ottimalità non garantita.** Il reweighting di Lawson sul problema linearizzato non garantisce il minimax razionale. Confrontare con un riferimento razionale di Remez.
+- [ ] **[bassa] Razionale: caso degenere.** Dati esattamente razionali di grado inferiore danno `singular_system` (nucleo del sistema linearizzato). Valutare una soluzione a norma minima con SVD o QR con pivoting.
+- [ ] **[bassa] Minimax discreto.** Minimizza sui campioni, non sull'intervallo continuo. Aggiungere un'opzione con funzione continua campionata su un grigliato di Chebyshev.
+- [ ] **[bassa] Approssimazione: estrapolazione lineare.** Non implementata in nessuno dei quattro metodi (`unsupported_operation`).
+
 ## Verifiche non eseguite (0.12.0)
 
 - [ ] **Windows: esecuzione dei test.** La cross-compilazione MinGW compila e collega, ma Wine non si avvia in questo ambiente (anche un programma Hello World termina con `free(): invalid pointer`). Eseguire `ctest` su un Windows reale o su un runner con Wine funzionante.
 - [ ] **MSVC e macOS.** Non compilati in locale. Verificati solo dai job CI in `.github/workflows/ci.yml`. OpenMP su MSVC è limitato a OpenMP 2.0 (indice con segno, un solo `parallel for`, niente `collapse` né `omp simd`); il codice rispetta questo vincolo ma non è stato compilato con MSVC.
 - [ ] **Clang con libstdc++.** Clang 18 con libstdc++ 13 non fornisce `<expected>`: la configurazione si ferma con un messaggio. Richiede libc++ o una libstdc++ più recente.
 - [ ] **Stima dell'errore di approssimazione.** La guardia di Lagrange copre solo l'arrotondamento. Una stima dell'errore di troncamento del polinomio resta aperta.
+- [ ] **Workflow CI su GitHub.** `ci.yml` è valido come YAML e le configurazioni gcc, clang e MinGW sono state eseguite localmente, ma non ancora da GitHub Actions. Controllare la tab Actions dopo il push.
 
 ## Stato dopo 0.12.0
 
-- Aperti: verifica su MSVC e macOS reali, esecuzione dei test Windows, stima dell'errore di troncamento di Lagrange.
+- Aperti: verifica su MSVC e macOS reali, esecuzione dei test Windows, stima dell'errore di troncamento di Lagrange, ottimalità del razionale, esecuzione del workflow su GitHub Actions.
 - Metriche: `approxima_accuracy_tests <file.csv>` scrive la tabella in CSV. CTest non passa il file, quindi va lanciato a mano.

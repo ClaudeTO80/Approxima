@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+### Changed
+- CI workflow redefined: jobs `gcc-linux`, `clang-linux` (libc++), `mingw64` (tests run only if Wine is installed), kept `windows-msvc`, `macos-clang` and `aarch64`. Permissions are read-only and concurrent runs on the same ref are cancelled.
+- README and TODO updated to C++23 and to the approximation methods.
+
 ### Added
 - `approxima::LeastSquaresPolynomial<X, Y>`: polynomial approximation by least squares, in
   `<approxima/approximation/least_squares.hpp>`. `fit(data, degree, options)` minimises the sum of
@@ -27,6 +31,7 @@
   Data that is exactly a rational function of lower degree gives `singular_system`.
 - `approxima/approximation/common.hpp`: shared internal numerics (scaled domain, extrapolation
   policy, Chebyshev basis, Clenshaw evaluation, pivoted Gaussian elimination, Householder QR).
+- Tests: `approxima_approximation_tests` (minimax closed form, orthogonal vs least squares, weighted mean, rational exact recovery and the exp(2x) comparison).
 - Tests: `approxima_least_squares_tests` (closed-form line fit, exact recovery, derivatives against
   finite differences, optimality, input errors, extrapolation, and a baseline 1.474305e-5 for
   degree-7 sine). Coefficients were cross-checked against numpy `chebfit`.
