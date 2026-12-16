@@ -1,3 +1,17 @@
+# Build and test workflow for Approxima.
+#
+# Required configurations:
+#   - gcc-linux    : GCC on Linux, Debug and Release, static and shared, OpenMP on.
+#   - clang-linux  : Clang with libc++ on Linux (libstdc++ does not provide <expected>
+#                    with Clang 18), Debug and Release, static and shared.
+#   - mingw64      : MinGW-w64 cross compilation from Linux to 64-bit Windows.
+#                    Tests run only when Wine is present on the runner.
+#
+# Additional configurations kept from the previous workflow:
+#   - windows-msvc : MSVC, needs Visual Studio 2022 17.6 or later.
+#   - macos-clang  : Apple Clang (no OpenMP, so the build runs serially).
+#   - aarch64      : AArch64 cross compilation, tests under qemu-user.
+
 name: CI
 
 on:
@@ -5,31 +19,26 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  # Native builds on Linux and macOS, with GCC and Clang, static and shared.
-  native:
+  gcc-linux:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
-        compiler: [gcc, clang]
         build_type: [Debug, Release]
         shared: [OFF, ON]
-        exclude:
-          - os: macos-latest
-            compiler: gcc
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Configure
-        shell: bash
         run: |
-          if [[ "${{ matrix.compiler }}" == "clang" ]]; then
-            export CXX=clang++
-          else
-            export CXX=g++
-          fi
-          cmake -S . -B build \
+          CXX=g++ cmake -S . -B build \
             -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
             -DBUILD_SHARED_LIBS=${{ matrix.shared }} \
             -DAPPROXIMA_WARNINGS_AS_ERRORS=ON
@@ -38,8 +47,12 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
-  # Clang with libc++: the only Linux combination verified to provide <expected> with Clang 18.
-  clang-libcxx:
+  clang-linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        build_type: [Debug, Release]
+        shared: [OFF, ON]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -49,14 +62,42 @@ jobs:
         run: |
           CXX=clang++ cmake -S . -B build \
             -DCMAKE_CXX_FLAGS=-stdlib=libc++ \
-            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
+            -DBUILD_SHARED_LIBS=${{ matrix.shared }} \
             -DAPPROXIMA_WARNINGS_AS_ERRORS=ON
       - name: Build
         run: cmake --build build --parallel 2
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
-  # Native MSVC build on Windows, static and shared. Needs Visual Studio 2022 17.6 or later.
+  mingw64:
+    strategy:
+      fail-fast: false
+      matrix:
+        shared: [OFF, ON]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MinGW-w64 toolchain
+        run: sudo apt-get update && sudo apt-get install -y g++-mingw-w64-x86-64-posix
+      - name: Configure
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/x86_64-w64-mingw32.cmake \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=${{ matrix.shared }} \
+            -DAPPROXIMA_WARNINGS_AS_ERRORS=ON
+      - name: Build
+        run: cmake --build build --parallel 2
+      - name: Test (only if Wine is available)
+        shell: bash
+        run: |
+          if command -v wine64 >/dev/null 2>&1 || command -v wine >/dev/null 2>&1; then
+            ctest --test-dir build --output-on-failure
+          else
+            echo "::notice::Wine is not installed on this runner; the MinGW test executables were built but not run."
+          fi
+
   windows-msvc:
     strategy:
       fail-fast: false
@@ -72,8 +113,27 @@ jobs:
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
 
-  # Cross compilation for 64-bit ARM Linux, executed under qemu.
-  cross-aarch64:
+  macos-clang:
+    strategy:
+      fail-fast: false
+      matrix:
+        build_type: [Debug, Release]
+        shared: [OFF, ON]
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: |
+          CXX=clang++ cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
+            -DBUILD_SHARED_LIBS=${{ matrix.shared }} \
+            -DAPPROXIMA_WARNINGS_AS_ERRORS=ON
+      - name: Build
+        run: cmake --build build --parallel 2
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+  aarch64:
     strategy:
       fail-fast: false
       matrix:
@@ -82,9 +142,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install cross toolchain and emulator
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y g++-aarch64-linux-gnu qemu-user
+        run: sudo apt-get update && sudo apt-get install -y g++-aarch64-linux-gnu qemu-user
       - name: Configure
         run: |
           cmake -S . -B build \
@@ -96,25 +154,3 @@ jobs:
         run: cmake --build build --parallel 2
       - name: Test (qemu)
         run: ctest --test-dir build --output-on-failure
-
-  # Cross compilation for 64-bit Windows with MinGW-w64. Compiled here; the
-  # executables are only run if Wine is available on the runner.
-  cross-mingw:
-    strategy:
-      fail-fast: false
-      matrix:
-        shared: [OFF, ON]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install cross toolchain
-        run: sudo apt-get update && sudo apt-get install -y g++-mingw-w64-x86-64-posix
-      - name: Configure
-        run: |
-          cmake -S . -B build \
-            -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/x86_64-w64-mingw32.cmake \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DBUILD_SHARED_LIBS=${{ matrix.shared }} \
-            -DAPPROXIMA_WARNINGS_AS_ERRORS=ON
-      - name: Build
-        run: cmake --build build --parallel 2
